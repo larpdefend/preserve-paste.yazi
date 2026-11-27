@@ -1,0 +1,237 @@
+# preserve-paste.yazi
+
+Плагин для Yazi: вставка «как `rsync -a`» вместо встроенного `paste`.
+
+Нужен, когда важно сохранить **все** метаданные, а не только mtime файлов:
+даты каталогов, владельца/группу (при запуске от root), ACL и xattr, а также
+symlink’и и special-файлы.
+
+## Что уже умеет встроенный Yazi (проверено на 26.9.1)
+
+| Что | Встроенный copy | Встроенный move (та же ФС) | Встроенный move (между ФС) |
+| --- | --- | --- | --- |
+| mtime/atime файлов | ✅ | ✅ (rename) | ✅ |
+| права (mode) файлов | ✅ | ✅ | ✅ |
+| mtime каталогов | ❌ (ставится текущее время) | ✅ | ❌ |
+| mode каталогов | ❌ (755 по umask) | ✅ | ❌ |
+| owner/group | ❌ | ✅ | ❌ |
+| xattr/ACL | ❌ | ✅ | ❌ |
+| hardlink’и | ❌ (копируются как обычные файлы) | ✅ | ❌ |
+
+То есть если вопрос только про **даты файлов** — в 26.9.1 ничего делать не нужно:
+`y`/`x` + `p` уже сохраняют mtime. Если нужен полный аналог `rsync -a` —
+используйте этот плагин.
+
+## Установка
+
+Вручную (работает с любым Git-хостингом):
+
+```bash
+git clone ssh://forgejo@git.shellgod.icu/larpattack/preserve-paste.git \
+  ~/.config/yazi/plugins/preserve-paste.yazi
+```
+
+Через `ya pkg` (репозиторий должен быть на GitHub и называться
+`preserve-paste.yazi`):
+
+```bash
+ya pkg add larpattack/preserve-paste
+```
+
+> **Почему не `ya pkg add` с Forgejo?** В Yazi 26.9.1 URL зашит в коде:
+> `https://github.com/{owner}/{repo}.yazi.git` (`yazi-cli/src/package/dependency.rs`).
+> Поэтому `ya pkg add ssh://...` пока не поддерживается. См. раздел
+> «Установка с Forgejo» ниже.
+
+Требования: `rsync` в `PATH`, Yazi >= 26.8.15.
+
+## Установка с Forgejo
+
+`ya pkg` умеет только GitHub, но конкретный URL можно подменить через
+git-конфиг:
+
+```bash
+git config --global \
+  url."ssh://forgejo@git.shellgod.icu/larpattack/preserve-paste.git".insteadOf \
+  "https://github.com/larpattack/preserve-paste.yazi.git"
+
+ya pkg add larpattack/preserve-paste
+```
+
+После этого `ya pkg list`, `upgrade` и `delete` работают как обычно, но
+`package.toml` с `use = "larpattack/preserve-paste"` будет корректен только
+на машинах с таким же `insteadOf`. Для переносимой конфигурации нужен
+GitHub-зеркало или ручной `git clone`.
+
+## Настройка
+
+`~/.config/yazi/keymap.toml`:
+
+```toml
+[[mgr.prepend_keymap]]
+on   = "p"
+run  = "plugin preserve-paste"
+desc = "Paste with rsync -a"
+```
+
+С ACL и xattr (`rsync -aAX`):
+
+```toml
+[[mgr.prepend_keymap]]
+on   = "P"
+run  = "plugin preserve-paste -- --xattrs"
+desc = "Paste with rsync -aAX"
+```
+
+`y` и `x` остаются встроенными: плагин читает `cx.yanked` и `cx.yanked.is_cut`.
+
+## Поведение
+
+- Копирует в текущий каталог; если курсор стоит на каталоге — в него
+  (как `smart-paste`).
+- `y` + `p` — `rsync -a SRC... DEST`.
+- `x` + `p` — сначала `rsync -a`, после успеха `rm -rf SRC...`, затем `unyank`
+  и `refresh`.
+- При конфликте имён rsync работает как rsync: файлы перезаписываются,
+  каталоги сливаются (встроенный Yazi в такой ситуации предлагает
+  overwrite/rename).
+- Вставка каталога в самого себя запрещена.
+- Поддерживаются только локальные пути. Для remote — `WayneKent/rsync-paste`
+  или `GianniBYoung/rsync`.
+
+## Ограничения
+
+- Нет живого прогресса в header. Если прогресс нужен — берите
+  [`WayneKent/rsync-paste`](https://github.com/WayneKent/rsync-paste.yazi):
+  он делает то же самое через `rsync -av --info=progress2` и рисует процент
+  в статус-баре.
+- `rsync -a` не включает `-A` (ACL) и `-X` (xattr); для них есть флаг
+  `--xattrs`.
+- Владелец/группа сохраняются только при запуске Yazi от root (или с
+  `sudo`-обёрткой); обычный пользователь не может сделать `chown`.
+
+## Документация (выдержки)
+
+### Yazi: `fs.copy` / `fs.rename`
+
+> `copy(from, to)`
+>
+> Copy a file from the source `from`, to the destination `to`:
+>
+> ```lua
+> local len, err = fs.copy(Url("/tmp/src.txt"), Url("/tmp/dest.txt"))
+> ```
+>
+> Note that:
+> - This function will overwrite the destination file.
+> - This function follows symbolic links for both `from` and `to`.
+>
+> `rename(from, to)`
+>
+> - This function will overwrite the destination.
+> - This function does not work if `from` and `to` are on different file systems.
+>   To move files across file systems, use a combination of `fs.copy()` and
+>   `fs.remove()`.
+
+Источник: <https://yazi-rs.github.io/docs/plugins/utils>
+
+Важно: `fs.copy()` в Lua API — это не то же самое, что встроенный paste;
+он не даёт выставить mtime. Поэтому плагин вызывает внешний `rsync`.
+
+### Yazi: `cx.yanked`
+
+> ### `yanked`
+>
+> Yanked files.
+>
+> | | |
+> | --- | --- |
+> | Type | `mgr::Yanked` |
+>
+> `mgr::Yanked`:
+> - `is_cut` (boolean) — whether in cut mode
+> - `__len(self)` — number of yanked files
+> - `__pairs(self)` — iterate over the yanked `File`s
+
+Источник: <https://yazi-rs.github.io/docs/plugins/context>
+
+### Yazi: `File`
+
+> `url` — URL of the file (`Url`)
+>
+> `cha` — `Cha` of the file
+>
+> `cha.is_dir` — whether the file is a directory (boolean)
+
+Источник: <https://yazi-rs.github.io/docs/plugins/types>
+
+### Yazi: аргументы плагина
+
+> `plugin test -- foo --bar --baz=qux` запустит плагин `test` с аргументами
+> `foo --bar --baz=qux`.
+>
+> ```lua
+> return {
+>   entry = function(self, job)
+>     ya.dbg(job.args[1])  -- "foo"
+>     ya.dbg(job.args.bar) -- true
+>     ya.dbg(job.args.baz) -- "qux"
+>   end,
+> }
+> ```
+
+Источник: <https://yazi-rs.github.io/docs/plugins/overview>
+
+### Yazi: `Command`
+
+> ```lua
+> local child, err = Command("ls")
+>   :arg { "-a", "-l" }
+>   :stdout(Command.PIPED)
+>   :spawn()
+> ```
+>
+> `status()` — executes the command as a child process, waiting for it to
+> finish and collecting its exit status.
+
+Источник: <https://yazi-rs.github.io/docs/plugins/utils#Command>
+
+### rsync: что входит в `-a`
+
+`-a` = `-rlptgoD`:
+
+- `-r` — recursive
+- `-l` — copy symlinks as symlinks
+- `-p` — preserve permissions
+- `-t` — preserve modification times
+- `-g` — preserve group
+- `-o` — preserve owner (только root)
+- `-D` — devices and special files
+
+`-a` **не** включает:
+
+- `-A` — ACL
+- `-X` — extended attributes
+- `-H` — hard links
+- `-S` — sparse
+
+`--remove-source-files` удаляет только успешно переданные не-каталоги;
+пустые каталоги-источники остаются. Поэтому для cut плагин после успешного
+`rsync` делает `rm -rf` исходников.
+
+Источник: <https://download.samba.org/pub/rsync/rsync.1>
+
+## Проверка
+
+```bash
+mkdir -p /tmp/src/dir /tmp/dst
+echo hi > /tmp/src/dir/a.txt
+chmod 750 /tmp/src/dir
+touch -d '2001-02-03 04:05:06' /tmp/src/dir/a.txt
+touch -d '2002-03-04 05:06:07' /tmp/src/dir
+
+yazi /tmp/src       # y на dir, перейти в /tmp/dst, p
+stat -c '%n %y %a' /tmp/dst/dir /tmp/dst/dir/a.txt
+```
+
+Ожидаемо: у каталога и файла сохранены и mtime, и mode.

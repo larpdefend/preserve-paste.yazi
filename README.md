@@ -235,3 +235,7 @@ stat -c '%n %y %a' /tmp/dst/dir /tmp/dst/dir/a.txt
 ```
 
 Ожидаемо: у каталога и файла сохранены и mtime, и mode.
+
+## Лицензия
+
+MIT — см. [LICENSE](LICENSE).

@@ -27,16 +27,26 @@ symlink’и и special-файлы.
 Вручную (работает с любым Git-хостингом):
 
 ```bash
+# GitHub
+git clone git@github.com:larpdefend/preserve-paste.yazi.git \
+  ~/.config/yazi/plugins/preserve-paste.yazi
+
+# или Forgejo
 git clone ssh://forgejo@git.shellgod.icu/larpattack/preserve-paste.git \
   ~/.config/yazi/plugins/preserve-paste.yazi
 ```
 
-Через `ya pkg` (репозиторий должен быть на GitHub и называться
-`preserve-paste.yazi`):
+Через `ya pkg` (GitHub-репозиторий должен называться `preserve-paste.yazi`):
 
 ```bash
-ya pkg add larpattack/preserve-paste
+ya pkg add larpdefend/preserve-paste
 ```
+
+> **Важно:** `ya pkg` сам добавляет `.yazi` к имени репозитория и клонирует
+> `https://github.com/larpdefend/preserve-paste.yazi.git`. Если репозиторий
+> называется просто `preserve-paste`, команда упадёт с запросом пароля/404.
+> Переименуйте его в GitHub: **Settings → General → Repository name →
+> `preserve-paste.yazi` → Rename**.
 
 > **Почему не `ya pkg add` с Forgejo?** В Yazi 26.9.1 URL зашит в коде:
 > `https://github.com/{owner}/{repo}.yazi.git` (`yazi-cli/src/package/dependency.rs`).

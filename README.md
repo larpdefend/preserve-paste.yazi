@@ -53,6 +53,29 @@ ya pkg add larpdefend/preserve-paste
 > Поэтому `ya pkg add ssh://...` пока не поддерживается. См. раздел
 > «Установка с Forgejo» ниже.
 
+### Если git просит `Username for 'https://github.com'`
+
+Это не про SSH-ключ: `ya pkg` клонирует по HTTPS. GitHub отвечает `401`
+(а не `404`) на несуществующие и приватные репозитории, поэтому git
+включает интерактивный запрос логина. Скорее всего, репозиторий ещё не
+переименован в `preserve-paste.yazi`.
+
+Вариант без переименования — подменить HTTPS на SSH:
+
+```bash
+git config --global \
+  url."git@github.com:larpdefend/preserve-paste.git".insteadOf \
+  "https://github.com/larpdefend/preserve-paste.yazi.git"
+
+# удалить неудачный клон из кэша, иначе ya pkg попробует сделать git pull
+rm -rf ~/.cache/yazi/packages/49d1b685a9eef1b676a279b61cd31031
+
+ya pkg add larpdefend/preserve-paste
+```
+
+После переименования репозитория в `preserve-paste.yazi` подмена не нужна —
+публичный HTTPS-клон работает без логина.
+
 Требования: `rsync` в `PATH`, Yazi >= 26.8.15.
 
 ## Установка с Forgejo

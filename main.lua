@@ -54,15 +54,10 @@ local snapshot = ya.sync(function()
 		sources[#sources + 1] = url
 	end
 
+	-- Always paste into the current directory, never into the hovered one.
 	local dest = tostring(cx.active.current.cwd)
 	if dest ~= "/" then
 		dest = dest:gsub("/+$", "")
-	end
-
-	-- smart-paste behaviour: paste into the hovered directory
-	local hovered = cx.active.current.hovered
-	if hovered and hovered.cha.is_dir then
-		dest = tostring(hovered.url):gsub("/+$", "")
 	end
 
 	return { sources = sources, cut = yanked.is_cut, dest = dest, remote = remote }

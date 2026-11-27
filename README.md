@@ -108,13 +108,13 @@ run  = "plugin preserve-paste"
 desc = "Paste with rsync -a"
 ```
 
-С ACL и xattr (`rsync -aAX`):
+С ACL/xattr и перезаписью (аналог встроенного `P`):
 
 ```toml
 [[mgr.prepend_keymap]]
 on   = "P"
-run  = "plugin preserve-paste -- --xattrs"
-desc = "Paste with rsync -aAX"
+run  = "plugin preserve-paste -- --force --xattrs"
+desc = "Paste with rsync -aAX (overwrite/merge)"
 ```
 
 `y` и `x` остаются встроенными: плагин читает `cx.yanked` и `cx.yanked.is_cut`.
@@ -122,6 +122,9 @@ desc = "Paste with rsync -aAX"
 Дополнительные аргументы:
 
 ```toml
+# аналог встроенного P: перезаписывать файлы и сливать каталоги
+run = "plugin preserve-paste -- --force"
+
 # без прогресса в header
 run = "plugin preserve-paste -- --no-progress"
 
@@ -129,7 +132,7 @@ run = "plugin preserve-paste -- --no-progress"
 run = "plugin preserve-paste -- --bwlimit=5000"
 
 # всё вместе
-run = "plugin preserve-paste -- --xattrs --bwlimit=5000"
+run = "plugin preserve-paste -- --force --xattrs --bwlimit=5000"
 ```
 
 ## Поведение
@@ -137,14 +140,17 @@ run = "plugin preserve-paste -- --xattrs --bwlimit=5000"
 - Всегда копирует в текущий каталог (`cwd`), даже если курсор стоит
   на другом каталоге. Чтобы вставить внутрь каталога — сначала войдите в него.
 - Каталог копируется как каталог (`cwd/A`), а не его содержимое.
-- `y` + `p` — `rsync -a SRC... DEST`.
-- `x` + `p` — сначала `rsync -a`, после успеха `rm -rf SRC...`, затем `unyank`
-  и `refresh`.
+- `p` — как встроенный `p`: никогда не перезаписывает. Если имя занято,
+  выбирается `name_1`, `name_2`, ... по той же схеме, что у Yazi
+  (`a_1.txt`, `foo.tar_1.gz`, `A.B_1` для каталогов).
+- `P` / `--force` — как встроенный `P`: перезаписывает файлы, сливает
+  каталоги, а если источник уже лежит на месте назначения — пропускает его.
+- `x` + `p` — сначала пробует `rename()` (в пределах одной ФС это мгновенно
+  и сохраняет вообще всё: inode, hardlink’и, owner, xattr). Если ФС разные —
+  fallback на `rsync -a` и `rm -rf` источника.
 - Во время копирования в header показывается процент: `Copying 42%`.
   После завершения или ошибки индикатор убирается.
-- При конфликте имён rsync работает как rsync: файлы перезаписываются,
-  каталоги сливаются (встроенный Yazi в такой ситуации предлагает
-  overwrite/rename).
+- После вставки курсор наводится на последний успешно вставленный элемент.
 - Вставка каталога в самого себя запрещена.
 - Поддерживаются только локальные пути. Для remote — `WayneKent/rsync-paste`
   или `GianniBYoung/rsync`.

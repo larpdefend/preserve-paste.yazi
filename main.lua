@@ -4,7 +4,8 @@
 -- `rsync -a` additionally preserves directory timestamps, ownership (as root),
 -- symlinks/specials/devices, and can preserve ACLs/xattrs with -A/-X.
 --
--- Requirements: Yazi >= 26.8.15 (cx.yanked yields File objects) and rsync in PATH.
+-- Requirements: Yazi >= 26.8.15 (cx.yanked yields File objects) and rsync >= 3.1
+-- in PATH (3.1+ is needed for --info=progress2).
 --
 -- Keymap:
 --   [[mgr.prepend_keymap]]
